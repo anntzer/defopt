@@ -1100,6 +1100,58 @@ class TestDoc(unittest.TestCase):
             '    Literal block\n        Multiple lines\n\n'
             '    def foo(): pass\n\n')
 
+    def test_definition_list(self):
+        doc = """
+        Read a value.
+
+        *mode* : str : optional
+            First line
+            continued.
+
+            Second paragraph.
+        count
+            Number of entries.
+
+        More text.
+        """
+        self.assertEqual(
+            defopt._parse_docstring(doc).doc,
+            'Read a value.\n\n'
+            '\033[3mmode\033[0m : str : optional\n'
+            '    First line\n    continued.\n\n'
+            '    Second paragraph.\n\n'
+            'count\n    Number of entries.\n\n'
+            'More text.\n\n')
+
+    def test_definition_list_in_field(self):
+        doc = """
+        :param mode: Choose a mode.
+
+            fast
+                Skip slow steps.
+            full
+                Run every step.
+        """
+        self.assertEqual(
+            defopt._parse_docstring(doc).parameters['mode'].doc,
+            'Choose a mode.\n\nfast\n    Skip slow steps.\n\n'
+            'full\n    Run every step.')
+
+    def test_definition_list_fields(self):
+        def main(*, t):
+            """Summary.
+
+            Inputs:
+                :param int t: Foo.
+                :raises ValueError: Invalid input.
+            """
+            return t
+        self.assertEqual(defopt.run(main, argv=['--t', '42']), 42)
+        sig = defopt._parse_docstring(main.__doc__)
+        self.assertEqual(sig.parameters['t'].doc, 'Foo.')
+        self.assertIn('ValueError', sig.raises)
+        self.assertEqual(sig.doc, 'Summary.\n\nInputs:\n\n')
+
     def test_newlines(self):
         doc = """
         Bar
@@ -1358,6 +1410,28 @@ class TestHelp(unittest.TestCase):
             """
         self.assert_in_help("This site is cool", foo, "")
         self.assert_not_in_help("https://www.python.org/", foo, "")
+
+    def test_definition_list_with_bullets(self):
+        def main(*, arg: int):
+            """Short tool description.
+
+            Args:
+                arg: Number of rows.
+
+            Output Format 1:
+                - detail 1
+                - detail 2:
+                    - sub-detail 2.2
+                - detail 3
+            """
+        help_text = self._get_help(main, '')
+        self.assertIn(
+            'Output Format 1:\n'
+            '    - detail 1\n\n'
+            '    - detail 2:\n'
+            '          - sub-detail 2.2\n\n'
+            '    - detail 3', help_text)
+        self.assertIn('Number of rows.', help_text)
 
     def test_rst_ansi(self):
         def foo():
