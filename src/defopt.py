@@ -23,6 +23,7 @@ from argparse import (
 from collections import defaultdict, namedtuple, Counter
 from enum import Enum
 from pathlib import PurePath
+from textwrap import indent
 from types import MethodType
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
@@ -873,6 +874,7 @@ def _parse_docstring(doc):
         optional = [
             'document', 'docinfo',
             'field_list', 'field_body',
+            'definition_list', 'definition_list_item',
             'literal', 'problematic',
             # Introduced by our custom passthrough handlers, but the Visitor
             # will recurse into the inner text node by itself.
@@ -955,6 +957,29 @@ def _parse_docstring(doc):
             self.start_lines.append(node.line)
             self.paragraphs.append(
                 re.sub('^|\n', r'\g<0>    ', text))  # indent
+            raise SkipNode
+
+        visit_term = visit_paragraph
+        depart_term = depart_classifier = _do_nothing
+
+        def visit_classifier(self, node):
+            self._current_paragraph.append(' : ')
+
+        def visit_definition(self, node):
+            # A term and its classifiers share one line.  Render the body
+            # separately so nested lists keep their own markers and spacing.
+            self.depart_paragraph(node)
+            visitor = Visitor(self.document)
+            # Fields still belong to the enclosing function signature.
+            visitor.params = self.params
+            visitor.raises = self.raises
+            for child in node:
+                child.walkabout(visitor)
+            body = '\n\n'.join(p for p in visitor.paragraphs
+                               if p is not comment_token)
+            if body:
+                prefix = ''.join(self._indent_stack) + '    '
+                self.paragraphs[-1] += '\n' + indent(body, prefix)
             raise SkipNode
 
         def visit_bullet_list(self, node):
